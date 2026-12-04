@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ламинарное семейство множеств</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="main-header">
+    <div class="container">
+        <h1>📚 Ламинарное семейство множеств</h1>
+    </div>
+</header>
+
+<div class="container">
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="main-grid">
+
+        <div class="col-left">
+            <div class="card">
+                <div class="card-header bg-blue">
+                    <h2>Базовые элементы</h2>
+                </div>
+                <div class="card-body">
+                    <form id="addElementForm" class="input-group">
+                        <input type="text" id="elementValue" placeholder="Введите строку" required>
+                        <button class="btn btn-blue" type="submit">Добавить</button>
+                    </form>
+
+                    <ul class="list-group" id="elementsList">
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-right">
+            <div class="card">
+                <div class="card-header bg-green">
+                    <h2>Создать множество</h2>
+                </div>
+                <div class="card-body">
+                    <form id="addSetForm">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="setName">Название множества</label>
+                                <input type="text" id="setName" placeholder="Например: Отличники" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="setElementsSelect">Элементы (Ctrl+Click)</label>
+                                <select id="setElementsSelect" multiple required>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="button-group">
+                            <button type="submit" class="btn btn-green" style="flex: 1;">Создать сейчас</button>
+                            <button type="button" class="btn btn-blue" style="flex: 1;" onclick="addToQueue()">➕ В очередь</button>
+                        </div>
+                    </form>
+
+                    <div id="queueContainer" class="queue-box hidden">
+                        <h3>Очередь на добавление:</h3>
+                        <ul id="queueList"></ul>
+                        <div class="button-group">
+                            <button class="btn btn-green" style="flex: 1;" onclick="sendBatchQueue()">Сохранить всю очередь</button>
+                            <button class="btn btn-outline-red" onclick="clearQueue()">Очистить</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-dark">
+                    <h2>Семейство множеств</h2>
+                </div>
+                <div class="card-body">
+                    <div id="setsList" class="sets-grid">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
