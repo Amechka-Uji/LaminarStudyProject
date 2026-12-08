@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
+             id="laminar-definitions"
+             name="LaminarCheck"
+             namespace="https://example.com/laminar">
+
+    <inputData id="inputA" name="listA">
+        <variable name="listA" typeRef="string"/>
+    </inputData>
+    <inputData id="inputB" name="listB">
+        <variable name="listB" typeRef="string"/>
+    </inputData>
+
+    <decision id="check-intersection" name="CheckIntersection">
+        <variable name="CheckIntersection" typeRef="boolean"/>
+        <informationRequirement>
+            <requiredInput href="#inputA"/>
+        </informationRequirement>
+        <informationRequirement>
+            <requiredInput href="#inputB"/>
+        </informationRequirement>
+        <literalExpression id="literal-expression">
+            <text>some x in listA satisfies list contains(listB, x)</text>
+        </literalExpression>
+    </decision>
+
+    <dmndi:DMNDI>
+        <dmndi:DMNDiagram id="DMNDiagram_1">
+            <dmndi:DMNShape id="DMNShape_inputA" dmnElementRef="inputA">
+                <dc:Bounds height="50" width="150" x="100" y="100"/>
+            </dmndi:DMNShape>
+            <dmndi:DMNShape id="DMNShape_inputB" dmnElementRef="inputB">
+                <dc:Bounds height="50" width="150" x="100" y="200"/>
+            </dmndi:DMNShape>
+            <dmndi:DMNShape id="DMNShape_decision" dmnElementRef="check-intersection">
+                <dc:Bounds height="80" width="180" x="350" y="150"/>
+            </dmndi:DMNShape>
+            <dmndi:DMNEdge id="DMNEdge_1" dmnElementRef="check-intersection">
+                <di:waypoint x="250" y="125"/>
+                <di:waypoint x="350" y="190"/>
+            </dmndi:DMNEdge>
+            <dmndi:DMNEdge id="DMNEdge_2" dmnElementRef="check-intersection">
+                <di:waypoint x="250" y="225"/>
+                <di:waypoint x="350" y="190"/>
+            </dmndi:DMNEdge>
+        </dmndi:DMNDiagram>
+    </dmndi:DMNDI>
+
+</definitions>

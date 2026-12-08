@@ -25,6 +25,7 @@ public class laminarService {
 
     private final elementRepository elementRepository;
     private final familySetRepository setRepository;
+    private final dmnLaminarService dmnLaminarService;
 
     @Transactional
     public familySet addSet(setCreateRequest request) {
@@ -39,29 +40,32 @@ public class laminarService {
 
         List<familySet> existingSets = setRepository.findAll();
         List<setDataTransferObjects> missingSetsToAdd = new ArrayList<>();
+        List<String> newElementValues = newElements.stream().map(element::getValue).toList();
 
         for (familySet existingSet : existingSets) {
-            Set<element> intersection = new HashSet<>(newSet.getElements());
-            intersection.retainAll(existingSet.getElements());
+            List<String> existingElementValues = existingSet.getElements().stream().map(element::getValue).toList();
+            boolean cousaten = dmnLaminarService.cousaten(newElementValues, existingElementValues);
 
-            if (!intersection.isEmpty()) {
+            if (cousaten) {
                 boolean isNewSubsetOfExisting = existingSet.getElements().containsAll(newSet.getElements());
                 boolean isExistingSubsetOfNew = newSet.getElements().containsAll(existingSet.getElements());
 
                 if (!isNewSubsetOfExisting && !isExistingSubsetOfNew) {
+                    Set<element> cousatenSet = new HashSet<>(newSet.getElements());
+                    cousatenSet.retainAll(existingSet.getElements());
                     setDataTransferObjects missingSet = new setDataTransferObjects(
                             null,
                             "Недостающее множество/пересечение",
-                            intersection.stream().map(e -> e.getValue()).toList(),
-                            intersection.stream().map(e -> e.getId()).toList()
+                            cousatenSet.stream().map(element::getValue).toList(),
+                            cousatenSet.stream().map(element::getId).toList()
                     );
                     missingSetsToAdd.add(missingSet);
 
                     throw new laminarViolationException("Нарушение ламинарности", existingSet.getId(), missingSetsToAdd);
+
                 }
             }
         }
-
         return setRepository.save(newSet);
     }
 
@@ -88,27 +92,28 @@ public class laminarService {
                 familySet s1 = allSets.get(i);
                 familySet s2 = allSets.get(j);
 
-                Set<element> intersection = new HashSet<>(s1.getElements());
-                intersection.retainAll(s2.getElements());
+                List<String> listA = s1.getElements().stream().map(element::getValue).toList();
+                List<String> listB = s2.getElements().stream().map(element::getValue).toList();
 
-                if (!intersection.isEmpty()) {
+                if (dmnLaminarService.cousaten(listA, listB)) {
                     boolean s1InS2 = s2.getElements().containsAll(s1.getElements());
                     boolean s2InS1 = s1.getElements().containsAll(s2.getElements());
 
                     if (!s1InS2 && !s2InS1) {
+                        Set<element> cousaten = new HashSet<>(s1.getElements());
+                        cousaten.retainAll(s2.getElements());
                         List<setDataTransferObjects> missing = new ArrayList<>();
                         missing.add(new setDataTransferObjects(
                                 null,
                                 "Пересечение",
-                                intersection.stream().map(e -> e.getValue()).toList(),
-                                intersection.stream().map(e -> e.getId()).toList()
+                                cousaten.stream().map(element::getValue).toList(),
+                                cousaten.stream().map(element::getId).toList()
                         ));
                         throw new laminarViolationException("Нарушение ламинарности при пакетном добавлении", s1.getId(), missing);
                     }
                 }
             }
         }
-
         setRepository.saveAll(newSets);
     }
 
@@ -119,7 +124,7 @@ public class laminarService {
 
         List<familySet> allSets = setRepository.findAll();
 
-        Map<Long, Boolean> wasEqualBefore = new HashMap<>();
+        java.util.Map<Long, Boolean> wasEqualBefore = new HashMap<>();
         for (int i = 0; i < allSets.size(); i++) {
             for (int j = i + 1; j < allSets.size(); j++) {
                 boolean areEqual = allSets.get(i).getElements().equals(allSets.get(j).getElements());
