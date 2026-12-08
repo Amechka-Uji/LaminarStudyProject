@@ -17,71 +17,123 @@
 <div class="container">
     <div id="alertBox" class="alert hidden"></div>
 
-    <div class="main-grid">
+    <div class="tabs-nav">
+        <button class="tab-btn active" data-target="tab-sets">Множества</button>
+        <button class="tab-btn" data-target="tab-rules">Правила (DMN)</button>
+    </div>
 
-        <div class="col-left">
-            <div class="card">
-                <div class="card-header bg-blue">
-                    <h2>Базовые элементы</h2>
-                </div>
-                <div class="card-body">
-                    <form id="addElementForm" class="input-group">
-                        <input type="text" id="elementValue" placeholder="Введите строку" required>
-                        <button class="btn btn-blue" type="submit">Добавить</button>
-                    </form>
+    <div id="tab-sets" class="tab-content active">
+        <div class="layout-grid">
 
-                    <ul class="list-group" id="elementsList">
-                    </ul>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-right">
-            <div class="card">
-                <div class="card-header bg-green">
-                    <h2>Создать множество</h2>
-                </div>
-                <div class="card-body">
-                    <form id="addSetForm">
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="setName">Название множества</label>
-                                <input type="text" id="setName" placeholder="Например: Отличники" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="setElementsSelect">Элементы (Ctrl+Click)</label>
-                                <select id="setElementsSelect" multiple required>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="button-group">
-                            <button type="submit" class="btn btn-green" style="flex: 1;">Создать сейчас</button>
-                            <button type="button" class="btn btn-blue" style="flex: 1;" onclick="addToQueue()">➕ В очередь</button>
-                        </div>
-                    </form>
-
-                    <div id="queueContainer" class="queue-box hidden">
-                        <h3>Очередь на добавление:</h3>
-                        <ul id="queueList"></ul>
-                        <div class="button-group">
-                            <button class="btn btn-green" style="flex: 1;" onclick="sendBatchQueue()">Сохранить всю очередь</button>
-                            <button class="btn btn-outline-red" onclick="clearQueue()">Очистить</button>
-                        </div>
+            <div class="col-left">
+                <div class="card">
+                    <div class="card-header bg-blue">
+                        <h2>Базовые элементы</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="addElementForm" class="input-group">
+                            <input type="text" id="elementValue" placeholder="Введите строку" required>
+                            <button class="btn btn-blue" type="submit">Добавить</button>
+                        </form>
+                        <ul class="list-group" id="elementsList"></ul>
                     </div>
                 </div>
             </div>
 
-            <div class="card">
-                <div class="card-header bg-dark">
-                    <h2>Семейство множеств</h2>
+            <div class="col-right">
+                <div class="card">
+                    <div class="card-header bg-green">
+                        <h2>Создать множество</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="addSetForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="setName">Название множества</label>
+                                    <input type="text" id="setName" placeholder="Например: Отличники" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="setElementsSelect">Элементы (Ctrl+Click)</label>
+                                    <select id="setElementsSelect" multiple required></select>
+                                </div>
+                            </div>
+                            <div class="button-group">
+                                <button type="submit" class="btn btn-green">Создать сейчас</button>
+                                <button type="button" class="btn btn-blue" onclick="addToQueue()">➕ В очередь</button>
+                            </div>
+                        </form>
+
+                        <div id="queueContainer" class="queue-box hidden">
+                            <h3>Очередь на добавление:</h3>
+                            <ul id="queueList"></ul>
+                            <div class="button-group">
+                                <button class="btn btn-green" onclick="sendBatchQueue()">Сохранить всю очередь</button>
+                                <button class="btn btn-outline-red" onclick="clearQueue()">Очистить</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <div class="card-body">
-                    <div id="setsList" class="sets-grid">
+
+                <div class="card">
+                    <div class="card-header bg-dark">
+                        <h2>Семейство множеств</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="setsList" class="sets-grid"></div>
                     </div>
                 </div>
             </div>
         </div>
+    </div>
 
+    <div id="tab-rules" class="tab-content">
+        <div class="card">
+            <div class="card-header bg-dark">
+                <h2>Добавить новое правило (DMN XML)</h2>
+            </div>
+            <div class="card-body">
+                <form id="addRuleForm">
+                    <div class="form-row-3">
+                        <div class="form-group">
+                            <label for="ruleName">Название правила</label>
+                            <input type="text" id="ruleName" placeholder="Например: Строгая проверка" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="ruleNamespace">Namespace</label>
+                            <input type="text" id="ruleNamespace" placeholder="https://example.com/rule" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="ruleModelName">Model Name</label>
+                            <input type="text" id="ruleModelName" placeholder="MyRule" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="ruleXml">XML-код модели DMN</label>
+                        <textarea class="font-monospace" id="ruleXml" rows="10" placeholder="Вставьте XML-код сюда..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-dark">Сохранить правило</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-4">
+            <div class="card-header bg-dark">
+                <h2>Список правил</h2>
+            </div>
+            <div class="card-body">
+                <table class="table">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Название</th>
+                        <th>Статус</th>
+                        <th>Действия</th>
+                    </tr>
+                    </thead>
+                    <tbody id="rulesTableBody"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 

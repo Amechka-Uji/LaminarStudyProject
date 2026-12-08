@@ -9,6 +9,17 @@ const queueList = document.getElementById('queueList');
 
 let batchQueue = [];
 
+// Переключение вкладок
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.target).classList.add('active');
+    });
+});
+
 function showAlert(message, type = 'danger') {
     alertBox.className = `alert alert-${type}`;
     alertBox.innerHTML = `
@@ -39,13 +50,14 @@ async function loadElements() {
             setElementsSelect.innerHTML += `<option value="${el.id}">${el.value}</option>`;
         });
     } catch (error) {
-        console.error("Ошибка при загрузке:", error);
+        console.error("Ошибка при загрузке элементов:", error);
     }
 }
 
 document.getElementById('addElementForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const value = document.getElementById('elementValue').value;
+
     const res = await fetch(`${API_URL}/elements`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -57,20 +69,28 @@ document.getElementById('addElementForm').addEventListener('submit', async (e) =
         await loadElements();
         alertBox.classList.add('hidden');
     } else {
-        showAlert('Ошибка при добавлении. Возможно, элемент уже есть.');
+        showAlert('Ошибка при добавлении. Возможно, элемент уже существует.');
     }
 });
 
 async function deleteElement(id) {
-    if (!confirm('Удалить элемент?')) return;
+    if (!confirm('Удалить элемент? Это может сломать ламинарность существующих множеств!')) return;
+
     const res = await fetch(`${API_URL}/elements/${id}`, { method: 'DELETE' });
 
     if (res.ok) {
         await loadElements();
         await loadSets();
+        showAlert('Элемент успешно удален.', 'success');
     } else {
-        const errorText = await res.text();
-        showAlert(`Ошибка удаления: ${errorText}`);
+        let errorMessage = 'Неизвестная ошибка';
+        try {
+            const errorData = await res.json();
+            errorMessage = errorData.error || errorData.message || errorMessage;
+        } catch (e) {
+            errorMessage = await res.text();
+        }
+        showAlert(`Ошибка удаления: ${errorMessage}`);
     }
 }
 
@@ -85,7 +105,7 @@ async function loadSets() {
     }
 
     sets.forEach(set => {
-        const elBadges = set.elements.map(e => `<span class="badge">${e.value}</span>`).join('');
+        const elBadges = set.elements.map(e => `<span class="badge bg-secondary">${e.value}</span>`).join('');
         setsList.innerHTML += `
             <div class="set-card">
                 <div class="set-title">
@@ -94,7 +114,7 @@ async function loadSets() {
                 </div>
                 <div style="font-size: 0.8rem; color: #777; margin-bottom: 10px;">ID: ${set.id}</div>
                 <div class="set-elements">
-                    ${elBadges || '<span style="color: gray;">Пустое</span>'}
+                    ${elBadges || '<span style="color: gray; font-size: 0.9rem;">Пустое множество</span>'}
                 </div>
             </div>
         `;
@@ -140,12 +160,6 @@ window.addToQueue = function() {
     updateQueueUI();
 };
 
-window.addSpecificToQueue = function(setData) {
-    batchQueue.push(setData);
-    updateQueueUI();
-    showAlert('Множество добавлено в очередь.', 'success');
-};
-
 window.removeFromQueue = function(index) {
     batchQueue.splice(index, 1);
     updateQueueUI();
@@ -179,47 +193,40 @@ document.getElementById('addSetForm').addEventListener('submit', async (e) => {
         const errorData = await res.json();
 
         if (res.status === 409) {
-            let missingHtml = '<div class="mt-3">';
-            missingHtml += '<p><b>Рекомендуемые действия:</b></p>';
-            missingHtml += '<ul style="list-style: none; padding: 0;">';
-
-            errorData.missingSets.forEach((ms) => {
-                const msJson = JSON.stringify({ name: "Пересечение", elementIds: ms.elementIds }).replace(/"/g, '&quot;');
-                missingHtml += `
-                    <li style="margin-bottom: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
-                        <span>Добавить недостающее множество: <b>[${ms.elements.join(', ')}]</b></span>
-                        <button class="btn btn-sm btn-blue" onclick="addSpecificToQueue(${msJson})">➕ В очередь</button>
-                    </li>
-                `;
+            let missingHtml = '<ul>';
+            errorData.missingSets.forEach(ms => {
+                missingHtml += `<li>Множество из элементов: <strong>[${ms.elements.join(', ')}]</strong></li>`;
             });
-
-            const currentSetJson = JSON.stringify({ name: name, elementIds: elementIds }).replace(/"/g, '&quot;');
-            const currentElementsText = elementIds.map(id => {
-                const opt = Array.from(setElementsSelect.options).find(o => parseInt(o.value) === id);
-                return opt ? opt.text : id;
-            }).join(', ');
-
-            missingHtml += `
-                <li style="margin-bottom: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
-                    <span>Добавить ваше множество: <b>[${currentElementsText}]</b></span>
-                    <button class="btn btn-sm btn-green" onclick="addSpecificToQueue(${currentSetJson})">➕ В очередь</button>
-                </li>
-            `;
-
             missingHtml += '</ul>';
-            missingHtml += '<p style="font-size: 0.9em; color: #666; margin-top: 10px;"><i>Подсказка: если после добавления всех множеств из очереди всё равно возникает конфликт, попробуйте удалить элементы из существующих множеств вручную.</i></p>';
-            missingHtml += '</div>';
+
+            const missingSetJSON = JSON.stringify(errorData.missingSets[0]).replace(/"/g, '&quot;');
+            const currentSetJSON = JSON.stringify({ name: name, elementIds: elementIds }).replace(/"/g, '&quot;');
 
             showAlert(`
                 <h5>⛔ Нарушение ламинарности!</h5>
                 <p>Новое множество пересекается с существующим (ID: ${errorData.conflictingSetId}).</p>
+                <p>Необходимо сначала добавить:</p>
                 ${missingHtml}
+                <div style="margin-top: 10px;">
+                    <button class="btn btn-blue" onclick="autoAddToQueue(${missingSetJSON}, ${currentSetJSON})">
+                        ⚡ Добавить в очередь для исправления
+                    </button>
+                </div>
             `);
         } else {
             showAlert(`Ошибка: ${errorData.error}`);
         }
     }
 });
+
+window.autoAddToQueue = function(missingSet, currentSet) {
+    batchQueue.push({ name: "Пересечение (авто)", elementIds: missingSet.elementIds });
+    batchQueue.push(currentSet);
+    updateQueueUI();
+    document.getElementById('setName').value = '';
+    setElementsSelect.selectedIndex = -1;
+    alertBox.classList.add('hidden');
+};
 
 window.sendBatchQueue = async function() {
     if (batchQueue.length === 0) return;
@@ -237,28 +244,10 @@ window.sendBatchQueue = async function() {
         showAlert('Очередь успешно сохранена!', 'success');
     } else {
         const errorData = await res.json();
-
-        if (res.status === 409) {
-            let missingHtml = '<ul style="list-style: none; padding: 0; margin-top: 10px;">';
-            errorData.missingSets.forEach((ms) => {
-                const msJson = JSON.stringify({ name: "Пересечение", elementIds: ms.elementIds }).replace(/"/g, '&quot;');
-                missingHtml += `
-                    <li style="margin-bottom: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
-                        <span>Требуется добавить: <b>[${ms.elements.join(', ')}]</b></span>
-                        <button class="btn btn-sm btn-blue" onclick="addSpecificToQueue(${msJson})">➕ В очередь</button>
-                    </li>
-                `;
-            });
-            missingHtml += '</ul>';
-
-            showAlert(`
-                <h5>Ошибка при сохранении очереди</h5>
-                <p>Конфликт с существующим множеством (ID: ${errorData.conflictingSetId}).</p>
-                ${missingHtml}
-            `);
-        } else {
-            showAlert(`Ошибка: ${errorData.error || 'Неизвестная ошибка'}`);
-        }
+        showAlert(`
+            <h5>Ошибка при сохранении очереди</h5>
+            <p>${errorData.error}</p>
+        `);
     }
 };
 
@@ -267,10 +256,103 @@ async function deleteSet(id) {
     const res = await fetch(`${API_URL}/sets/${id}`, { method: 'DELETE' });
     if (res.ok) {
         await loadSets();
+        showAlert('Множество удалено.', 'success');
+    }
+}
+
+const RULES_API = '/api/rules';
+
+async function loadRules() {
+    try {
+        const res = await fetch(RULES_API);
+        const rules = await res.json();
+
+        const tableBody = document.getElementById('rulesTableBody');
+        tableBody.innerHTML = '';
+
+        if (rules.length === 0) {
+            tableBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:gray;">Правил пока нет</td></tr>';
+            return;
+        }
+
+        rules.forEach(rule => {
+            const statusBadge = rule.isEnabled
+                ? '<span class="badge bg-success">Включено</span>'
+                : '<span class="badge" style="background:#95a5a6; color:white;">Выключено</span>';
+
+            tableBody.innerHTML += `
+                <tr>
+                    <td>${rule.id}</td>
+                    <td>${rule.name}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-red" onclick="toggleRule(${rule.id})">
+                            ${rule.isEnabled ? 'Выключить' : 'Включить'}
+                        </button>
+                        <button class="btn btn-sm btn-outline-red" onclick="deleteRule(${rule.id})" style="margin-left: 5px;">Удалить</button>
+                    </td>
+                </tr>
+            `;
+        });
+    } catch (error) {
+        console.error("Ошибка при загрузке правил:", error);
+    }
+}
+
+document.getElementById('addRuleForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const requestBody = {
+        name: document.getElementById('ruleName').value,
+        namespace: document.getElementById('ruleNamespace').value,
+        modelName: document.getElementById('ruleModelName').value,
+        xmlContent: document.getElementById('ruleXml').value
+    };
+
+    try {
+        const res = await fetch(RULES_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody)
+        });
+
+        if (res.ok) {
+            showAlert('Правило успешно добавлено и проверено на противоречия!', 'success');
+            e.target.reset();
+            await loadRules();
+        } else {
+            const errorData = await res.json();
+            showAlert(`Ошибка: ${errorData.error || 'Не удалось добавить правило'}`, 'danger');
+        }
+    } catch (error) {
+        console.error("Ошибка сети:", error);
+        showAlert("Сервер недоступен.", 'danger');
+    }
+});
+
+async function toggleRule(id) {
+    const res = await fetch(`${RULES_API}/${id}/toggle`, { method: 'PUT' });
+    if (res.ok) {
+        await loadRules();
+    } else {
+        showAlert('Ошибка при изменении статуса правила.', 'danger');
+    }
+}
+
+async function deleteRule(id) {
+    if (!confirm('Удалить это правило?')) return;
+
+    const res = await fetch(`${RULES_API}/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+        await loadRules();
+        showAlert('Правило удалено.', 'success');
+    } else {
+        showAlert('Ошибка при удалении правила.', 'danger');
     }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
     loadElements();
     loadSets();
+    loadRules();
 });

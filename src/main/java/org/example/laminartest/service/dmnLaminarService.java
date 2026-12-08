@@ -1,50 +1,63 @@
 package org.example.laminartest.service;
 
-import org.kie.api.KieServices;
-import org.kie.api.runtime.KieContainer;
-import org.kie.api.runtime.KieRuntimeFactory;
+import lombok.RequiredArgsConstructor;
+import org.example.laminartest.entity.dmnRule;
+import org.example.laminartest.repository.dmnRuleRepository;
 import org.kie.dmn.api.core.DMNContext;
-import org.kie.dmn.api.core.DMNModel;
 import org.kie.dmn.api.core.DMNResult;
-import org.kie.dmn.api.core.DMNRuntime;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
+@RequiredArgsConstructor
 public class dmnLaminarService {
 
-    private final DMNRuntime dmnRuntime;
-    private final DMNModel dmnModel;
+    private final dmnRuleRepository ruleRepository;
+    private final dynamicDmnCompiler compiler;
 
-    public dmnLaminarService() {
-        KieServices kieServices = KieServices.Factory.get();
-        KieContainer kieContainer = kieServices.getKieClasspathContainer();
-
-        this.dmnRuntime = KieRuntimeFactory.of(kieContainer.getKieBase()).get(DMNRuntime.class);
-
-        String namespace = "https://example.com/laminar";
-        String modelName = "LaminarCheck";
-
-        this.dmnModel = dmnRuntime.getModel(namespace, modelName);
-
-        if (this.dmnModel == null) {
-            throw new IllegalStateException("DMN model not found! Check namespace and name.");
-        }
-    }
+    private final Map<Long, dynamicDmnCompiler.CompiledRule> compiledRulesCache = new ConcurrentHashMap<>();
 
     public boolean cousaten(List<String> listA, List<String> listB) {
-        DMNContext context = dmnRuntime.newContext();
+        List<dmnRule> activeRules = ruleRepository.findByIsEnabledTrue();
+
+        if (activeRules.isEmpty()) {
+            return !Collections.disjoint(listA, listB);
+        }
+
+        for (dmnRule rule : activeRules) {
+            dynamicDmnCompiler.CompiledRule compiledRule = compiledRulesCache.computeIfAbsent(
+                    rule.getId(),
+                    id -> compiler.compileFromXml(rule.getXmlContent(), rule.getNamespace(), rule.getModelName())
+            );
+
+            if (evaluate(compiledRule, listA, listB)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean evaluate(dynamicDmnCompiler.CompiledRule compiledRule, List<String> listA, List<String> listB) {
+        DMNContext context = compiledRule.runtime().newContext();
         context.set("listA", listA);
         context.set("listB", listB);
 
-        DMNResult result = dmnRuntime.evaluateAll(dmnModel, context);
+        DMNResult result = compiledRule.runtime().evaluateAll(compiledRule.model(), context);
 
         if (result.hasErrors()) {
             System.out.println("Errors DMN: " + result.getMessages());
             return false;
         }
 
-        return (Boolean) result.getContext().get("CheckIntersection");
+        Boolean checkResult = (Boolean) result.getContext().get("CheckIntersection");
+        return checkResult != null && checkResult;
+    }
+
+    public void clearCache() {
+        compiledRulesCache.clear();
     }
 }
