@@ -9,7 +9,6 @@ const queueList = document.getElementById('queueList');
 
 let batchQueue = [];
 
-// Переключение вкладок
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -27,6 +26,44 @@ function showAlert(message, type = 'danger') {
         <div>${message}</div>
     `;
 }
+
+const SEGMENTSETS_API = '/api/segmentsets';
+
+async function loadSegmentSets() {
+    try {
+        const res = await fetch(SEGMENTSETS_API);
+        const segmentSets = await res.json();
+
+        const select = document.getElementById('setSegmentSetId');
+        if (!select) return;
+
+        select.innerHTML = '<option value="">-- Выберите сегмент --</option>';
+        segmentSets.forEach(seg => {
+            select.innerHTML += `<option value="${seg.id}">${seg.name}</option>`;
+        });
+        return segmentSets;
+    } catch (error) {
+        console.error("Ошибка при загрузке сегментов:", error);
+    }
+}
+
+window.createSegmentSet = async function() {
+    const name = prompt("Введите название нового сегмента (семейства):");
+    if (!name) return;
+
+    const res = await fetch(SEGMENTSETS_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+    });
+
+    if (res.ok) {
+        await loadSegmentSets();
+        showAlert('Сегмент успешно создан!', 'success');
+    } else {
+        showAlert('Ошибка при создании сегмента.', 'danger');
+    }
+};
 
 async function loadElements() {
     try {
@@ -73,7 +110,7 @@ document.getElementById('addElementForm').addEventListener('submit', async (e) =
     }
 });
 
-async function deleteElement(id) {
+window.deleteElement = async function(id) {
     if (!confirm('Удалить элемент? Это может сломать ламинарность существующих множеств!')) return;
 
     const res = await fetch(`${API_URL}/elements/${id}`, { method: 'DELETE' });
@@ -92,33 +129,41 @@ async function deleteElement(id) {
         }
         showAlert(`Ошибка удаления: ${errorMessage}`);
     }
-}
+};
 
 async function loadSets() {
-    const res = await fetch(`${API_URL}/sets`);
-    const sets = await res.json();
-    setsList.innerHTML = '';
+    try {
+        const res = await fetch(`${API_URL}/sets`);
+        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
 
-    if (sets.length === 0) {
-        setsList.innerHTML = '<div style="color: gray;">Множеств пока нет</div>';
-        return;
+        const sets = await res.json();
+        setsList.innerHTML = '';
+
+        if (sets.length === 0) {
+            setsList.innerHTML = '<div style="color: gray;">Множеств пока нет</div>';
+            return;
+        }
+
+        sets.forEach(set => {
+            const elBadges = set.elements.map(e => `<span class="badge bg-secondary">${e.value}</span>`).join('');
+            const segmentSetName = set.segmentSet ? set.segmentSet.name : 'Без сегмента';
+
+            setsList.innerHTML += `
+                <div class="set-card">
+                    <div class="set-title">
+                        <span>${set.name || 'Без названия'} <small style="font-size: 0.75rem; color: #666;">[${segmentSetName}]</small></span>
+                        <button class="btn btn-sm btn-outline-red" onclick="deleteSet(${set.id})">Удалить</button>
+                    </div>
+                    <div style="font-size: 0.8rem; color: #777; margin-bottom: 10px;">ID: ${set.id}</div>
+                    <div class="set-elements">
+                        ${elBadges || '<span style="color: gray; font-size: 0.9rem;">Пустое множество</span>'}
+                    </div>
+                </div>
+            `;
+        });
+    } catch (error) {
+        console.error("Ошибка при отрисовке множеств:", error);
     }
-
-    sets.forEach(set => {
-        const elBadges = set.elements.map(e => `<span class="badge bg-secondary">${e.value}</span>`).join('');
-        setsList.innerHTML += `
-            <div class="set-card">
-                <div class="set-title">
-                    <span>${set.name || 'Без названия'}</span>
-                    <button class="btn btn-sm btn-outline-red" onclick="deleteSet(${set.id})">Удалить</button>
-                </div>
-                <div style="font-size: 0.8rem; color: #777; margin-bottom: 10px;">ID: ${set.id}</div>
-                <div class="set-elements">
-                    ${elBadges || '<span style="color: gray; font-size: 0.9rem;">Пустое множество</span>'}
-                </div>
-            </div>
-        `;
-    });
 }
 
 function updateQueueUI() {
@@ -137,7 +182,7 @@ function updateQueueUI() {
 
         queueList.innerHTML += `
             <li>
-                <span><b>${item.name}</b>: [${els}]</span>
+                <span><b>${item.name}</b> (Сегмент ID: ${item.segmentSetId}): [${els}]</span>
                 <button class="btn btn-sm btn-outline-red" onclick="removeFromQueue(${index})">✖</button>
             </li>
         `;
@@ -146,15 +191,16 @@ function updateQueueUI() {
 
 window.addToQueue = function() {
     const name = document.getElementById('setName').value;
+    const segmentSetId = document.getElementById('setSegmentSetId').value;
     const selectedOptions = Array.from(setElementsSelect.selectedOptions);
     const elementIds = selectedOptions.map(opt => parseInt(opt.value));
 
-    if (!name || elementIds.length === 0) {
-        alert("Заполните название и выберите элементы!");
+    if (!name || elementIds.length === 0 || !segmentSetId) {
+        alert("Заполните название, выберите сегмент и элементы!");
         return;
     }
 
-    batchQueue.push({ name, elementIds });
+    batchQueue.push({ name, elementIds, segmentSetId });
     document.getElementById('setName').value = '';
     setElementsSelect.selectedIndex = -1;
     updateQueueUI();
@@ -173,54 +219,63 @@ window.clearQueue = function() {
 document.getElementById('addSetForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('setName').value;
+    const segmentSetId = document.getElementById('setSegmentSetId').value;
     const selectedOptions = Array.from(setElementsSelect.selectedOptions);
     const elementIds = selectedOptions.map(opt => parseInt(opt.value));
 
+    if (!segmentSetId) return alert("Выберите сегмент!");
     if (elementIds.length === 0) return alert("Выберите элементы!");
 
-    const res = await fetch(`${API_URL}/sets`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, elementIds })
-    });
+    try {
+        const res = await fetch(`${API_URL}/sets`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, elementIds, segmentSetId })
+        });
 
-    if (res.ok) {
-        document.getElementById('setName').value = '';
-        setElementsSelect.selectedIndex = -1;
-        await loadSets();
-        showAlert('Множество добавлено!', 'success');
-    } else {
-        const errorData = await res.json();
-
-        if (res.status === 409) {
-            let missingHtml = '<ul>';
-            errorData.missingSets.forEach(ms => {
-                missingHtml += `<li>Множество из элементов: <strong>[${ms.elements.join(', ')}]</strong></li>`;
-            });
-            missingHtml += '</ul>';
-
-            const missingSetJSON = JSON.stringify(errorData.missingSets[0]).replace(/"/g, '&quot;');
-            const currentSetJSON = JSON.stringify({ name: name, elementIds: elementIds }).replace(/"/g, '&quot;');
-
-            showAlert(`
-                <h5>⛔ Нарушение ламинарности!</h5>
-                <p>Новое множество пересекается с существующим (ID: ${errorData.conflictingSetId}).</p>
-                <p>Необходимо сначала добавить:</p>
-                ${missingHtml}
-                <div style="margin-top: 10px;">
-                    <button class="btn btn-blue" onclick="autoAddToQueue(${missingSetJSON}, ${currentSetJSON})">
-                        ⚡ Добавить в очередь для исправления
-                    </button>
-                </div>
-            `);
+        if (res.ok) {
+            document.getElementById('setName').value = '';
+            setElementsSelect.selectedIndex = -1;
+            await loadSets();
+            showAlert('Множество добавлено!', 'success');
         } else {
-            showAlert(`Ошибка: ${errorData.error}`);
+            const errorData = await res.json();
+
+            // Проверяем: это ошибка ламинарности (есть missingSets) или просто ошибка (дубликат)?
+            if (res.status === 409 && errorData.missingSets && errorData.missingSets.length > 0) {
+
+                let missingHtml = '<ul>';
+                errorData.missingSets.forEach(ms => {
+                    missingHtml += `<li>Множество из элементов: <strong>[${ms.elements.join(', ')}]</strong></li>`;
+                });
+                missingHtml += '</ul>';
+
+                const missingSetJSON = JSON.stringify(errorData.missingSets[0]).replace(/"/g, '&quot;');
+                const currentSetJSON = JSON.stringify({ name: name, elementIds: elementIds, segmentSetId: segmentSetId }).replace(/"/g, '&quot;');
+
+                showAlert(`
+                    <h5>⛔ Нарушение ламинарности!</h5>
+                    <p>Новое множество пересекается с существующим (ID: ${errorData.conflictingSetId}).</p>
+                    <p>Необходимо сначала добавить:</p>
+                    ${missingHtml}
+                    <div style="margin-top: 10px;">
+                        <button class="btn btn-blue" onclick="autoAddToQueue(${missingSetJSON}, ${currentSetJSON})">
+                            ⚡ Добавить в очередь для исправления
+                        </button>
+                    </div>
+                `);
+            } else {
+                showAlert(`Ошибка: ${errorData.error || errorData.message || 'Неизвестная ошибка сервера'}`);
+            }
         }
+    } catch (error) {
+        console.error("Ошибка при отправке запроса:", error);
+        showAlert("Сервер недоступен или произошла ошибка при чтении ответа.", 'danger');
     }
 });
 
 window.autoAddToQueue = function(missingSet, currentSet) {
-    batchQueue.push({ name: "Пересечение (авто)", elementIds: missingSet.elementIds });
+    batchQueue.push({ name: "Пересечение (авто)", elementIds: missingSet.elementIds, segmentSetId: currentSet.segmentSetId });
     batchQueue.push(currentSet);
     updateQueueUI();
     document.getElementById('setName').value = '';
@@ -246,19 +301,19 @@ window.sendBatchQueue = async function() {
         const errorData = await res.json();
         showAlert(`
             <h5>Ошибка при сохранении очереди</h5>
-            <p>${errorData.error}</p>
+            <p>${errorData.error || errorData.message}</p>
         `);
     }
 };
 
-async function deleteSet(id) {
+window.deleteSet = async function(id) {
     if (!confirm('Удалить множество?')) return;
     const res = await fetch(`${API_URL}/sets/${id}`, { method: 'DELETE' });
     if (res.ok) {
         await loadSets();
         showAlert('Множество удалено.', 'success');
     }
-}
+};
 
 const RULES_API = '/api/rules';
 
@@ -330,16 +385,16 @@ document.getElementById('addRuleForm').addEventListener('submit', async (e) => {
     }
 });
 
-async function toggleRule(id) {
+window.toggleRule = async function(id) {
     const res = await fetch(`${RULES_API}/${id}/toggle`, { method: 'PUT' });
     if (res.ok) {
         await loadRules();
     } else {
         showAlert('Ошибка при изменении статуса правила.', 'danger');
     }
-}
+};
 
-async function deleteRule(id) {
+window.deleteRule = async function(id) {
     if (!confirm('Удалить это правило?')) return;
 
     const res = await fetch(`${RULES_API}/${id}`, { method: 'DELETE' });
@@ -349,9 +404,10 @@ async function deleteRule(id) {
     } else {
         showAlert('Ошибка при удалении правила.', 'danger');
     }
-}
+};
 
 document.addEventListener('DOMContentLoaded', () => {
+    loadSegmentSets();
     loadElements();
     loadSets();
     loadRules();

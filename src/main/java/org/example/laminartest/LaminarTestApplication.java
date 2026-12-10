@@ -9,5 +9,4 @@ public class LaminarTestApplication {
     public static void main(String[] args) {
         SpringApplication.run(LaminarTestApplication.class, args);
     }
-
 }

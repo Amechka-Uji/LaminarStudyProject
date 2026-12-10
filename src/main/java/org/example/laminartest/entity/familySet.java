@@ -2,9 +2,7 @@ package org.example.laminartest.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import org.springframework.core.SpringVersion;
 
-import javax.lang.model.element.Element;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -17,6 +15,10 @@ public class familySet {
     private Long id;
 
     private String name;
+
+    @ManyToOne
+    @JoinColumn(name = "segment_set_id", nullable = false)
+    private SegmentSet segmentSet;
 
     @ManyToMany
     @JoinTable(

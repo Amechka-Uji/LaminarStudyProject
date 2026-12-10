@@ -1,8 +1,10 @@
 package org.example.laminartest.Controller;
 
 import lombok.RequiredArgsConstructor;
+import org.example.laminartest.entity.SegmentSet;
 import org.example.laminartest.entity.element;
 import org.example.laminartest.entity.familySet;
+import org.example.laminartest.repository.SegmentSetRepository;
 import org.example.laminartest.repository.elementRepository;
 import org.example.laminartest.repository.familySetRepository;
 import org.example.laminartest.service.laminarService;
@@ -21,6 +23,7 @@ public class laminarController {
     private final laminarService laminarService;
     private final elementRepository elementRepository;
     private final familySetRepository setRepository;
+    private final SegmentSetRepository segmentSetRepository;
 
     @PostMapping("/elements")
     public element addElement(@RequestBody element el) {
@@ -58,5 +61,15 @@ public class laminarController {
     public ResponseEntity<?> deleteSet(@PathVariable Long id) {
         setRepository.deleteById(id);
         return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/segmentsets")
+    public List<SegmentSet> getAllSegmentSets() {
+        return segmentSetRepository.findAll();
+    }
+
+    @PostMapping("/segmentsets")
+    public SegmentSet createSegmentSet(@RequestBody SegmentSet segmentSet) {
+        return segmentSetRepository.save(segmentSet);
     }
 }

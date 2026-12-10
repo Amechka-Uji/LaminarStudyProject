@@ -8,4 +8,5 @@ import java.util.List;
 public class setCreateRequest {
     private String name;
     private List<Long> elementIds;
+    private Long segmentSetId;
 }

@@ -5,9 +5,11 @@ import lombok.RequiredArgsConstructor;
 import org.example.laminartest.dataTransferObjects.batchSetCreateRequest;
 import org.example.laminartest.dataTransferObjects.setCreateRequest;
 import org.example.laminartest.dataTransferObjects.setDataTransferObjects;
+import org.example.laminartest.entity.SegmentSet;
 import org.example.laminartest.entity.element;
 import org.example.laminartest.entity.familySet;
 import org.example.laminartest.exceptionHandler.laminarViolationException;
+import org.example.laminartest.repository.SegmentSetRepository;
 import org.example.laminartest.repository.elementRepository;
 import org.example.laminartest.repository.familySetRepository;
 import org.springframework.stereotype.Service;
@@ -26,9 +28,16 @@ public class laminarService {
     private final elementRepository elementRepository;
     private final familySetRepository setRepository;
     private final dmnLaminarService dmnLaminarService;
+    private final SegmentSetRepository segmentSetRepository;
 
+    /**
+     * Добавление нового множества
+     */
     @Transactional
     public familySet addSet(setCreateRequest request) {
+        SegmentSet segmentSet = segmentSetRepository.findById(request.getSegmentSetId())
+                .orElseThrow(() -> new RuntimeException("Сегмент не найден"));
+
         List<element> newElements = elementRepository.findAllById(request.getElementIds());
         if (newElements.size() != request.getElementIds().size()) {
             throw new RuntimeException("Некоторые элементы не найдены в базовом списке");
@@ -37,12 +46,17 @@ public class laminarService {
         familySet newSet = new familySet();
         newSet.setName(request.getName());
         newSet.setElements(new HashSet<>(newElements));
+        newSet.setSegmentSet(segmentSet);
 
-        List<familySet> existingSets = setRepository.findAll();
+        List<familySet> existingSets = setRepository.findBySegmentSetId(segmentSet.getId());
         List<setDataTransferObjects> missingSetsToAdd = new ArrayList<>();
         List<String> newElementValues = newElements.stream().map(element::getValue).toList();
 
         for (familySet existingSet : existingSets) {
+            if (existingSet.getElements().equals(newSet.getElements())) {
+                throw new RuntimeException("Ошибка, В этом сегменте уже есть такое множество");
+            }
+
             List<String> existingElementValues = existingSet.getElements().stream().map(element::getValue).toList();
             boolean cousaten = dmnLaminarService.cousaten(newElementValues, existingElementValues);
 
@@ -69,47 +83,71 @@ public class laminarService {
         return setRepository.save(newSet);
     }
 
+    /**
+     * Пакетное добавление новых множеств
+     * @param batchRequest
+     */
     @Transactional
     public void addSetsBatch(batchSetCreateRequest batchRequest) {
         List<familySet> newSets = new ArrayList<>();
 
         for (setCreateRequest req : batchRequest.getSets()) {
+            SegmentSet segmentSet = segmentSetRepository.findById(req.getSegmentSetId())
+                    .orElseThrow(() -> new RuntimeException("Сегмент с ID " + req.getSegmentSetId() + " не найден"));
+
             List<element> elements = elementRepository.findAllById(req.getElementIds());
             if (elements.size() != req.getElementIds().size()) {
                 throw new RuntimeException("Некоторые элементы не найдены в базовом списке");
             }
+
             familySet newSet = new familySet();
             newSet.setName(req.getName());
             newSet.setElements(new HashSet<>(elements));
+            newSet.setSegmentSet(segmentSet);
             newSets.add(newSet);
         }
 
-        List<familySet> allSets = new ArrayList<>(setRepository.findAll());
-        allSets.addAll(newSets);
+        Map<Long, List<familySet>> newSetsBySegment = new HashMap<>();
+        for (familySet s : newSets) {
+            newSetsBySegment.computeIfAbsent(s.getSegmentSet().getId(), k -> new ArrayList<>()).add(s);
+        }
 
-        for (int i = 0; i < allSets.size(); i++) {
-            for (int j = i + 1; j < allSets.size(); j++) {
-                familySet s1 = allSets.get(i);
-                familySet s2 = allSets.get(j);
+        for (Map.Entry<Long, List<familySet>> entry : newSetsBySegment.entrySet()) {
+            Long segmentId = entry.getKey();
+            List<familySet> segmentNewSets = entry.getValue();
+            List<familySet> existingSets = setRepository.findBySegmentSetId(segmentId);
 
-                List<String> listA = s1.getElements().stream().map(element::getValue).toList();
-                List<String> listB = s2.getElements().stream().map(element::getValue).toList();
+            List<familySet> allSetsInSegment = new ArrayList<>(existingSets);
+            allSetsInSegment.addAll(segmentNewSets);
 
-                if (dmnLaminarService.cousaten(listA, listB)) {
-                    boolean s1InS2 = s2.getElements().containsAll(s1.getElements());
-                    boolean s2InS1 = s1.getElements().containsAll(s2.getElements());
+            for (int i = 0; i < allSetsInSegment.size(); i++) {
+                for (int j = i + 1; j < allSetsInSegment.size(); j++) {
+                    familySet s1 = allSetsInSegment.get(i);
+                    familySet s2 = allSetsInSegment.get(j);
 
-                    if (!s1InS2 && !s2InS1) {
-                        Set<element> cousaten = new HashSet<>(s1.getElements());
-                        cousaten.retainAll(s2.getElements());
-                        List<setDataTransferObjects> missing = new ArrayList<>();
-                        missing.add(new setDataTransferObjects(
-                                null,
-                                "Пересечение",
-                                cousaten.stream().map(element::getValue).toList(),
-                                cousaten.stream().map(element::getId).toList()
-                        ));
-                        throw new laminarViolationException("Нарушение ламинарности при пакетном добавлении", s1.getId(), missing);
+                    if (s1.getElements().equals(s2.getElements())) {
+                        throw new RuntimeException("Ошибка: В сегменте уже есть множество с такими же элементами");
+                    }
+
+                    List<String> listA = s1.getElements().stream().map(element::getValue).toList();
+                    List<String> listB = s2.getElements().stream().map(element::getValue).toList();
+
+                    if (dmnLaminarService.cousaten(listA, listB)) {
+                        boolean s1InS2 = s2.getElements().containsAll(s1.getElements());
+                        boolean s2InS1 = s1.getElements().containsAll(s2.getElements());
+
+                        if (!s1InS2 && !s2InS1) {
+                            Set<element> cousaten = new HashSet<>(s1.getElements());
+                            cousaten.retainAll(s2.getElements());
+                            List<setDataTransferObjects> missing = new ArrayList<>();
+                            missing.add(new setDataTransferObjects(
+                                    null,
+                                    "Пересечение",
+                                    cousaten.stream().map(element::getValue).toList(),
+                                    cousaten.stream().map(element::getId).toList()
+                            ));
+                            throw new laminarViolationException("Нарушение ламинарности при пакетном добавлении", s1.getId(), missing);
+                        }
                     }
                 }
             }
